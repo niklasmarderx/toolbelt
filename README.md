@@ -2,8 +2,8 @@
 
 **A personal [MCP](https://modelcontextprotocol.io) server that hands your everyday tools
 to any AI coding agent.** Point Claude Code, Cursor, or Codex at toolbelt and it can read
-and search your notes, look up GitHub activity, and fetch URLs — in any session, without
-you pasting context.
+and search your notes, look up GitHub activity, fetch URLs, and write files — with
+human-in-the-loop confirmation before anything touches disk.
 
 [![CI](https://github.com/niklasmarderx/toolbelt/actions/workflows/ci.yml/badge.svg)](https://github.com/niklasmarderx/toolbelt/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
@@ -17,6 +17,27 @@ you pasting context.
 | `list_notes` | List note files in your notes directory |
 | `read_note` | Read one note by file name |
 | `search_notes` | Full-text search across your notes (returns `file:line` matches) |
+| `write_file` | **Stage** a file write — returns a preview ID, writes nothing yet |
+| `write_file_confirm` | Apply a staged write by ID — file is written to disk |
+| `write_file_reject` | Discard a staged write without touching the filesystem |
+| `list_staged_writes` | Show all pending writes awaiting confirmation |
+
+### How filesystem writes work (HITL)
+
+The agent can never write to disk unilaterally. The flow is always:
+
+```
+agent calls write_file(path, content, reason)
+  → returns: "Staged write #a3f2  path/to/file  (N bytes)
+              Call write_file_confirm with id="a3f2" to apply."
+
+you review the preview
+
+agent calls write_file_confirm(id="a3f2")   ← only after you say yes
+  → file is written
+```
+
+Staged writes expire after 5 minutes. Path traversal outside `TOOLBELT_WRITE_DIR` is rejected.
 
 ## Install
 
@@ -35,6 +56,7 @@ For **Claude Code**, add to your MCP config:
       "command": "toolbelt",
       "env": {
         "TOOLBELT_NOTES_DIR": "/Users/you/notes",
+        "TOOLBELT_WRITE_DIR": "/Users/you/projects",
         "GITHUB_TOKEN": "ghp_… (optional, raises rate limits)"
       }
     }
@@ -42,29 +64,30 @@ For **Claude Code**, add to your MCP config:
 }
 ```
 
-The agent then sees the five tools above and can call them during any conversation.
+The write tools are **only registered when `TOOLBELT_WRITE_DIR` is set** — if you omit it, the agent sees no write tools at all.
 
 ## Configuration
 
-- `TOOLBELT_NOTES_DIR` — directory the note tools read (default: current directory).
-- `GITHUB_TOKEN` — optional, for higher GitHub API rate limits.
-
-Note reads are restricted to the configured directory (path traversal is stripped).
+| Variable | Default | Purpose |
+|---|---|---|
+| `TOOLBELT_NOTES_DIR` | cwd | Directory the note tools read from |
+| `TOOLBELT_WRITE_DIR` | *(unset)* | Root for filesystem writes — write tools disabled if not set |
+| `GITHUB_TOKEN` | *(unset)* | Optional, raises GitHub API rate limits |
 
 ## Develop
 
 ```sh
 npm install
 npm run build
-npm test        # unit tests for the tool logic
+npm test        # unit tests for all tool logic
 npm run dev     # run the server over stdio
 ```
 
 ## Roadmap
 
-- More tools: calendar, email (IMAP), filesystem writes behind confirmation, HTTP POST.
-- Resources (expose notes as MCP resources, not just tools).
+- Calendar integration (read upcoming events as agent context).
 - Per-tool allow/deny configuration.
+- Resources (expose notes as MCP resources, not just tools).
 
 ## License
 

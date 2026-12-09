@@ -1,5 +1,6 @@
-import { readdir, readFile } from 'node:fs/promises';
-import { join, extname } from 'node:path';
+import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { join, extname, resolve, relative } from 'node:path';
+import { randomBytes } from 'node:crypto';
 
 const NOTE_EXTS = ['.md', '.txt', '.markdown'];
 
@@ -58,4 +59,63 @@ export async function githubRepos(user: string): Promise<string> {
   return repos
     .map((r) => `- ${r.name} (★${r.stargazers_count}, ${r.open_issues_count} issues, pushed ${r.pushed_at.slice(0, 10)}): ${r.description ?? ''}`)
     .join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Filesystem writes with human-in-the-loop confirmation
+// ---------------------------------------------------------------------------
+
+const STAGED_TTL_MS = 5 * 60 * 1000; // staged writes expire after 5 minutes
+
+export interface StagedWrite {
+  id: string;
+  path: string;    // absolute, already validated
+  content: string;
+  reason: string;
+  stagedAt: number;
+}
+
+const staged = new Map<string, StagedWrite>();
+
+function pruneExpired(): void {
+  const now = Date.now();
+  for (const [id, entry] of staged) {
+    if (now - entry.stagedAt > STAGED_TTL_MS) staged.delete(id);
+  }
+}
+
+function safePath(writeDir: string, rawPath: string): string {
+  const abs = resolve(writeDir, rawPath);
+  if (relative(writeDir, abs).startsWith('..')) {
+    throw new Error(`Path escapes TOOLBELT_WRITE_DIR: ${rawPath}`);
+  }
+  return abs;
+}
+
+export function stageWrite(writeDir: string, rawPath: string, content: string, reason: string): StagedWrite {
+  pruneExpired();
+  const abs = safePath(writeDir, rawPath);
+  const id = randomBytes(4).toString('hex');
+  const entry: StagedWrite = { id, path: abs, content, reason, stagedAt: Date.now() };
+  staged.set(id, entry);
+  return entry;
+}
+
+export async function confirmWrite(id: string): Promise<string> {
+  pruneExpired();
+  const entry = staged.get(id);
+  if (!entry) throw new Error(`No staged write with id '${id}' (expired or already used).`);
+  staged.delete(id);
+  await mkdir(resolve(entry.path, '..'), { recursive: true });
+  await writeFile(entry.path, entry.content, 'utf8');
+  return entry.path;
+}
+
+export function rejectWrite(id: string): void {
+  if (!staged.delete(id)) throw new Error(`No staged write with id '${id}' (expired or already used).`);
+}
+
+export function listStaged(): StagedWrite[] {
+  pruneExpired();
+  return [...staged.values()];
 }

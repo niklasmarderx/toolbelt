@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { listNotes, readNote, searchNotes } from './tools.js';
+import { listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged } from './tools.js';
 
 let dir: string;
 
@@ -37,3 +37,51 @@ describe('notes tools', () => {
     await expect(readNote(dir, '../../etc/passwd')).rejects.toBeTruthy();
   });
 });
+
+describe('filesystem write tools (HITL)', () => {
+  it('stage returns an id and does not write yet', async () => {
+    const entry = stageWrite(dir, 'new.md', '# New\ncontent', 'test write');
+    expect(entry.id).toMatch(/^[0-9a-f]{8}$/);
+    expect(entry.path).toContain('new.md');
+    await expect(readFile(join(dir, 'new.md'))).rejects.toBeTruthy();
+  });
+
+  it('confirm writes the file to disk', async () => {
+    const entry = stageWrite(dir, 'confirmed.md', '# Confirmed', 'confirm test');
+    await confirmWrite(entry.id);
+    const written = await readFile(join(dir, 'confirmed.md'), 'utf8');
+    expect(written).toBe('# Confirmed');
+  });
+
+  it('confirm removes the staged entry', async () => {
+    const entry = stageWrite(dir, 'once.md', 'x', 'once');
+    await confirmWrite(entry.id);
+    await expect(confirmWrite(entry.id)).rejects.toThrow(/expired or already used/);
+  });
+
+  it('reject removes the staged entry without writing', async () => {
+    const entry = stageWrite(dir, 'rejected.md', 'should not exist', 'reject test');
+    rejectWrite(entry.id);
+    await expect(readFile(join(dir, 'rejected.md'))).rejects.toBeTruthy();
+    expect(() => rejectWrite(entry.id)).toThrow(/expired or already used/);
+  });
+
+  it('listStaged returns pending entries', async () => {
+    const entry = stageWrite(dir, 'pending.md', 'waiting', 'list test');
+    const pending = listStaged();
+    expect(pending.some((e) => e.id === entry.id)).toBe(true);
+    rejectWrite(entry.id);
+  });
+
+  it('prevents path traversal on write', () => {
+    expect(() => stageWrite(dir, '../../etc/cron.d/evil', 'x', 'attack')).toThrow(/escapes/);
+  });
+
+  it('creates parent directories on confirm', async () => {
+    const entry = stageWrite(dir, 'subdir/deep.md', '# Deep', 'nested write');
+    await confirmWrite(entry.id);
+    const written = await readFile(join(dir, 'subdir/deep.md'), 'utf8');
+    expect(written).toBe('# Deep');
+  });
+});
+
