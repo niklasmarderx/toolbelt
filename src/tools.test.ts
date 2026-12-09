@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged, getCurrentTime, createNote, appendNote } from './tools.js';
+import { listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged, getCurrentTime, createNote, appendNote, stageShell, confirmShell, rejectShell } from './tools.js';
 
 let dir: string;
 
@@ -82,6 +82,32 @@ describe('filesystem write tools (HITL)', () => {
     await confirmWrite(entry.id);
     const written = await readFile(join(dir, 'subdir/deep.md'), 'utf8');
     expect(written).toBe('# Deep');
+  });
+});
+
+describe('shell_run HITL', () => {
+  it('stage returns id and does not execute', () => {
+    const entry = stageShell('echo hello', 'test');
+    expect(entry.id).toMatch(/^[0-9a-f]{8}$/);
+    expect(entry.command).toBe('echo hello');
+  });
+
+  it('confirm executes the command and returns output', async () => {
+    const entry = stageShell('echo toolbelt', 'test');
+    const out = await confirmShell(entry.id);
+    expect(out).toContain('toolbelt');
+  });
+
+  it('confirm removes the staged entry', async () => {
+    const entry = stageShell('echo once', 'once');
+    await confirmShell(entry.id);
+    await expect(confirmShell(entry.id)).rejects.toThrow(/expired or already used/);
+  });
+
+  it('reject removes without executing', () => {
+    const entry = stageShell('rm -rf /', 'reject test');
+    rejectShell(entry.id);
+    expect(() => rejectShell(entry.id)).toThrow(/expired or already used/);
   });
 });
 

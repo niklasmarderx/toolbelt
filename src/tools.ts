@@ -1,6 +1,7 @@
 import { readdir, readFile, writeFile, mkdir, appendFile } from 'node:fs/promises';
 import { join, extname, resolve, relative, basename } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { exec } from 'node:child_process';
 
 const NOTE_EXTS = ['.md', '.txt', '.markdown'];
 
@@ -188,4 +189,57 @@ export function getCurrentTime(): string {
     `timezone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
     `iso: ${now.toISOString()}`,
   ].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Shell execution with human-in-the-loop confirmation
+// ---------------------------------------------------------------------------
+
+const SHELL_TTL_MS = 5 * 60 * 1000;
+
+export interface StagedShell {
+  id: string;
+  command: string;
+  reason: string;
+  stagedAt: number;
+}
+
+const stagedShell = new Map<string, StagedShell>();
+
+function pruneShellExpired(): void {
+  const now = Date.now();
+  for (const [id, entry] of stagedShell) {
+    if (now - entry.stagedAt > SHELL_TTL_MS) stagedShell.delete(id);
+  }
+}
+
+export function stageShell(command: string, reason: string): StagedShell {
+  pruneShellExpired();
+  const id = randomBytes(4).toString('hex');
+  const entry: StagedShell = { id, command, reason, stagedAt: Date.now() };
+  stagedShell.set(id, entry);
+  return entry;
+}
+
+export async function confirmShell(id: string): Promise<string> {
+  pruneShellExpired();
+  const entry = stagedShell.get(id);
+  if (!entry) throw new Error(`No staged command with id '${id}' (expired or already used).`);
+  stagedShell.delete(id);
+  return new Promise((resolve, reject) => {
+    exec(entry.command, { timeout: 30_000 }, (err, stdout, stderr) => {
+      const out = [stdout, stderr].filter(Boolean).join('\n').slice(0, 8000);
+      if (err && !stdout) reject(new Error(out || err.message));
+      else resolve(out || '(no output)');
+    });
+  });
+}
+
+export function rejectShell(id: string): void {
+  if (!stagedShell.delete(id)) throw new Error(`No staged command with id '${id}' (expired or already used).`);
+}
+
+export function listStagedShell(): StagedShell[] {
+  pruneShellExpired();
+  return [...stagedShell.values()];
 }

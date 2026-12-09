@@ -2,7 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { fetchUrl, githubRepos, githubIssues, listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged, getCurrentTime, createNote, appendNote } from './tools.js';
+import { fetchUrl, githubRepos, githubIssues, listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged, getCurrentTime, createNote, appendNote, stageShell, confirmShell, rejectShell, listStagedShell } from './tools.js';
 import { parseToolFilter } from './config.js';
 import { readEvents } from './calendar.js';
 
@@ -226,6 +226,72 @@ if (CALENDAR_DIR && isEnabled('list_events'))
           return `${time}  ${e.summary}${loc}`;
         }).join('\n'),
       );
+    },
+  );
+
+// Shell execution with HITL confirmation — always available (no extra env var needed).
+if (isEnabled('shell_run'))
+  server.registerTool(
+    'shell_run',
+    {
+      title: 'Run shell command (stage)',
+      description:
+        'Stage a shell command for human confirmation. The command is NOT executed yet. ' +
+        'Returns a preview with an id — call shell_run_confirm to execute, or shell_run_reject to discard. ' +
+        'Staged commands expire after 5 minutes. Output is capped at 8 KB.',
+      inputSchema: {
+        command: z.string().describe('Shell command to run'),
+        reason: z.string().describe('One sentence explaining why this command is needed'),
+      },
+    },
+    async ({ command, reason }) => {
+      const entry = stageShell(command, reason);
+      return text(
+        `Staged command #${entry.id}\n` +
+        `Command: ${command}\n` +
+        `Reason:  ${reason}\n\n` +
+        `Call shell_run_confirm with id="${entry.id}" to execute, or shell_run_reject to discard.`,
+      );
+    },
+  );
+
+if (isEnabled('shell_run_confirm'))
+  server.registerTool(
+    'shell_run_confirm',
+    {
+      title: 'Run shell command (confirm)',
+      description: 'Execute a staged shell command by its id and return stdout/stderr.',
+      inputSchema: { id: z.string().describe('Staged command id returned by shell_run') },
+    },
+    async ({ id }) => text(await confirmShell(id)),
+  );
+
+if (isEnabled('shell_run_reject'))
+  server.registerTool(
+    'shell_run_reject',
+    {
+      title: 'Run shell command (reject)',
+      description: 'Discard a staged shell command without executing it.',
+      inputSchema: { id: z.string().describe('Staged command id returned by shell_run') },
+    },
+    async ({ id }) => {
+      rejectShell(id);
+      return text(`Discarded staged command #${id}.`);
+    },
+  );
+
+if (isEnabled('list_staged_shell'))
+  server.registerTool(
+    'list_staged_shell',
+    {
+      title: 'List staged shell commands',
+      description: 'List all pending shell commands awaiting confirmation.',
+      inputSchema: {},
+    },
+    async () => {
+      const entries = listStagedShell();
+      if (entries.length === 0) return text('No staged commands pending.');
+      return text(entries.map((e) => `#${e.id}  "${e.command}"  "${e.reason}"`).join('\n'));
     },
   );
 
