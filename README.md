@@ -17,6 +17,7 @@ human-in-the-loop confirmation before anything touches disk.
 | `list_notes` | List note files in your notes directory |
 | `read_note` | Read one note by file name |
 | `search_notes` | Full-text search across your notes (returns `file:line` matches) |
+| `list_events` | List upcoming calendar events from `.ics` files |
 | `write_file` | **Stage** a file write — returns a preview ID, writes nothing yet |
 | `write_file_confirm` | Apply a staged write by ID — file is written to disk |
 | `write_file_reject` | Discard a staged write without touching the filesystem |
@@ -72,11 +73,14 @@ The write tools are **only registered when `TOOLBELT_WRITE_DIR` is set** — if 
 |---|---|---|
 | `TOOLBELT_NOTES_DIR` | cwd | Directory the note tools read from |
 | `TOOLBELT_WRITE_DIR` | *(unset)* | Root for filesystem writes — write tools disabled if not set |
+| `TOOLBELT_CALENDAR_DIR` | *(unset)* | Directory with `.ics` files — calendar tool disabled if not set |
 | `TOOLBELT_ALLOW` | *(unset)* | Comma-separated allowlist — only listed tools are registered |
 | `TOOLBELT_DENY` | *(unset)* | Comma-separated denylist — listed tools are not registered |
 | `GITHUB_TOKEN` | *(unset)* | Optional, raises GitHub API rate limits |
 
 **Allow/deny rules:** If `TOOLBELT_ALLOW` is set, only those tools are registered and `TOOLBELT_DENY` is ignored. If only `TOOLBELT_DENY` is set, all tools except the listed ones are registered. If neither is set, all tools are available.
+
+**macOS Calendar tip:** Point `TOOLBELT_CALENDAR_DIR` at `~/Library/Calendars/` to read live iCloud calendar data. Recurring events are not expanded.
 
 ```json
 {
@@ -86,6 +90,7 @@ The write tools are **only registered when `TOOLBELT_WRITE_DIR` is set** — if 
       "env": {
         "TOOLBELT_NOTES_DIR": "/Users/you/notes",
         "TOOLBELT_WRITE_DIR": "/Users/you/projects",
+        "TOOLBELT_CALENDAR_DIR": "/Users/you/Library/Calendars",
         "TOOLBELT_ALLOW": "list_notes,read_note,write_file,write_file_confirm,write_file_reject",
         "GITHUB_TOKEN": "ghp_…"
       }
@@ -105,7 +110,6 @@ npm run dev     # run the server over stdio
 
 ## Roadmap
 
-- Calendar integration (read upcoming events as agent context).
 - Resources (expose notes as MCP resources, not just tools).
 
 ## License

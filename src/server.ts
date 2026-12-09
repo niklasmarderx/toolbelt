@@ -4,9 +4,11 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { fetchUrl, githubRepos, listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged } from './tools.js';
 import { parseToolFilter } from './config.js';
+import { readEvents } from './calendar.js';
 
 const NOTES_DIR = process.env.TOOLBELT_NOTES_DIR ?? process.cwd();
 const WRITE_DIR = process.env.TOOLBELT_WRITE_DIR ?? '';
+const CALENDAR_DIR = process.env.TOOLBELT_CALENDAR_DIR ?? '';
 const isEnabled = parseToolFilter(
   process.env.TOOLBELT_ALLOW ?? '',
   process.env.TOOLBELT_DENY ?? '',
@@ -131,5 +133,41 @@ if (WRITE_DIR) {
       },
     );
 }
+
+// Calendar events — only available when TOOLBELT_CALENDAR_DIR is configured.
+if (CALENDAR_DIR && isEnabled('list_events'))
+  server.registerTool(
+    'list_events',
+    {
+      title: 'List calendar events',
+      description:
+        'List upcoming calendar events from .ics files in TOOLBELT_CALENDAR_DIR. ' +
+        'On macOS point this at ~/Library/Calendars/ for live iCloud data. ' +
+        'Recurring events are not expanded.',
+      inputSchema: {
+        days: z.number().int().min(1).max(14).optional()
+          .describe('How many days ahead to look (default 1 = today only, max 14)'),
+      },
+    },
+    async ({ days = 1 }) => {
+      const from = new Date();
+      from.setHours(0, 0, 0, 0);
+      const to = new Date(from);
+      to.setDate(to.getDate() + days);
+
+      const events = await readEvents(CALENDAR_DIR, from, to);
+      if (events.length === 0) return text(`No events in the next ${days} day(s).`);
+
+      return text(
+        events.map((e) => {
+          const time = e.allDay
+            ? e.start.toLocaleDateString()
+            : `${e.start.toLocaleDateString()} ${e.start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}–${e.end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+          const loc = e.location ? `  📍 ${e.location}` : '';
+          return `${time}  ${e.summary}${loc}`;
+        }).join('\n'),
+      );
+    },
+  );
 
 await server.connect(new StdioServerTransport());
