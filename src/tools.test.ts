@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged } from './tools.js';
+import { listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged, getCurrentTime } from './tools.js';
 
 let dir: string;
 
@@ -82,6 +82,17 @@ describe('filesystem write tools (HITL)', () => {
     await confirmWrite(entry.id);
     const written = await readFile(join(dir, 'subdir/deep.md'), 'utf8');
     expect(written).toBe('# Deep');
+  });
+});
+
+describe('get_time', () => {
+  it('returns date, time, weekday, timezone and iso', () => {
+    const result = getCurrentTime();
+    expect(result).toMatch(/date: \d{4}-\d{2}-\d{2}/);
+    expect(result).toMatch(/time: \d{2}:\d{2}/);
+    expect(result).toMatch(/weekday: /);
+    expect(result).toMatch(/timezone: /);
+    expect(result).toMatch(/iso: \d{4}-\d{2}-\d{2}T/);
   });
 });
 

@@ -119,3 +119,18 @@ export function listStaged(): StagedWrite[] {
   pruneExpired();
   return [...staged.values()];
 }
+
+// ---------------------------------------------------------------------------
+// System time
+// ---------------------------------------------------------------------------
+
+export function getCurrentTime(): string {
+  const now = new Date();
+  return [
+    `date: ${now.toLocaleDateString('en-CA')}`,           // YYYY-MM-DD
+    `time: ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`,
+    `weekday: ${now.toLocaleDateString('en-US', { weekday: 'long' })}`,
+    `timezone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
+    `iso: ${now.toISOString()}`,
+  ].join('\n');
+}

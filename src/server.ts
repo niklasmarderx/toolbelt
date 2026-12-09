@@ -2,7 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { fetchUrl, githubRepos, listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged } from './tools.js';
+import { fetchUrl, githubRepos, listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged, getCurrentTime } from './tools.js';
 import { parseToolFilter } from './config.js';
 import { readEvents } from './calendar.js';
 
@@ -25,6 +25,17 @@ if (isEnabled('github_repos'))
     'github_repos',
     { title: 'GitHub repos', description: "List a GitHub user's repositories, newest push first.", inputSchema: { user: z.string() } },
     async ({ user }) => text(await githubRepos(user)),
+  );
+
+if (isEnabled('get_time'))
+  server.registerTool(
+    'get_time',
+    {
+      title: 'Get current time',
+      description: 'Returns the current local date, time, weekday, timezone, and ISO timestamp.',
+      inputSchema: {},
+    },
+    async () => text(getCurrentTime()),
   );
 
 if (isEnabled('fetch_url'))
