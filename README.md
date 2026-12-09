@@ -2,8 +2,8 @@
 
 **A personal [MCP](https://modelcontextprotocol.io) server that hands your everyday tools
 to any AI coding agent.** Point Claude Code, Cursor, or Codex at toolbelt and it can read
-and search your notes, look up GitHub activity, fetch URLs, and write files — with
-human-in-the-loop confirmation before anything touches disk.
+and search your notes, look up GitHub activity, fetch URLs, check your calendar, and write
+files — with human-in-the-loop confirmation before anything touches disk.
 
 [![CI](https://github.com/niklasmarderx/toolbelt/actions/workflows/ci.yml/badge.svg)](https://github.com/niklasmarderx/toolbelt/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
@@ -58,6 +58,7 @@ For **Claude Code**, add to your MCP config:
       "env": {
         "TOOLBELT_NOTES_DIR": "/Users/you/notes",
         "TOOLBELT_WRITE_DIR": "/Users/you/projects",
+        "TOOLBELT_CALENDAR_DIR": "/Users/you/Library/Calendars",
         "GITHUB_TOKEN": "ghp_… (optional, raises rate limits)"
       }
     }
@@ -65,7 +66,7 @@ For **Claude Code**, add to your MCP config:
 }
 ```
 
-The write tools are **only registered when `TOOLBELT_WRITE_DIR` is set** — if you omit it, the agent sees no write tools at all.
+Write and calendar tools are **only registered when their respective env var is set** — omit them and those tools simply don't appear to the agent.
 
 ## Configuration
 
@@ -81,23 +82,6 @@ The write tools are **only registered when `TOOLBELT_WRITE_DIR` is set** — if 
 **Allow/deny rules:** If `TOOLBELT_ALLOW` is set, only those tools are registered and `TOOLBELT_DENY` is ignored. If only `TOOLBELT_DENY` is set, all tools except the listed ones are registered. If neither is set, all tools are available.
 
 **macOS Calendar tip:** Point `TOOLBELT_CALENDAR_DIR` at `~/Library/Calendars/` to read live iCloud calendar data. Recurring events are not expanded.
-
-```json
-{
-  "mcpServers": {
-    "toolbelt": {
-      "command": "toolbelt",
-      "env": {
-        "TOOLBELT_NOTES_DIR": "/Users/you/notes",
-        "TOOLBELT_WRITE_DIR": "/Users/you/projects",
-        "TOOLBELT_CALENDAR_DIR": "/Users/you/Library/Calendars",
-        "TOOLBELT_ALLOW": "list_notes,read_note,write_file,write_file_confirm,write_file_reject",
-        "GITHUB_TOKEN": "ghp_…"
-      }
-    }
-  }
-}
-```
 
 ## Develop
 
