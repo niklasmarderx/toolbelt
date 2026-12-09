@@ -18,7 +18,7 @@ function text(value: string) {
   return { content: [{ type: 'text' as const, text: value || '(empty)' }] };
 }
 
-const server = new McpServer({ name: 'toolbelt', version: '0.1.0' });
+const server = new McpServer({ name: 'toolbelt', version: '0.2.0' });
 
 if (isEnabled('github_repos'))
   server.registerTool(
