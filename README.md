@@ -72,7 +72,27 @@ The write tools are **only registered when `TOOLBELT_WRITE_DIR` is set** — if 
 |---|---|---|
 | `TOOLBELT_NOTES_DIR` | cwd | Directory the note tools read from |
 | `TOOLBELT_WRITE_DIR` | *(unset)* | Root for filesystem writes — write tools disabled if not set |
+| `TOOLBELT_ALLOW` | *(unset)* | Comma-separated allowlist — only listed tools are registered |
+| `TOOLBELT_DENY` | *(unset)* | Comma-separated denylist — listed tools are not registered |
 | `GITHUB_TOKEN` | *(unset)* | Optional, raises GitHub API rate limits |
+
+**Allow/deny rules:** If `TOOLBELT_ALLOW` is set, only those tools are registered and `TOOLBELT_DENY` is ignored. If only `TOOLBELT_DENY` is set, all tools except the listed ones are registered. If neither is set, all tools are available.
+
+```json
+{
+  "mcpServers": {
+    "toolbelt": {
+      "command": "toolbelt",
+      "env": {
+        "TOOLBELT_NOTES_DIR": "/Users/you/notes",
+        "TOOLBELT_WRITE_DIR": "/Users/you/projects",
+        "TOOLBELT_ALLOW": "list_notes,read_note,write_file,write_file_confirm,write_file_reject",
+        "GITHUB_TOKEN": "ghp_…"
+      }
+    }
+  }
+}
+```
 
 ## Develop
 
@@ -86,7 +106,6 @@ npm run dev     # run the server over stdio
 ## Roadmap
 
 - Calendar integration (read upcoming events as agent context).
-- Per-tool allow/deny configuration.
 - Resources (expose notes as MCP resources, not just tools).
 
 ## License

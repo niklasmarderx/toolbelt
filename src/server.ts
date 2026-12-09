@@ -3,9 +3,14 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { fetchUrl, githubRepos, listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged } from './tools.js';
+import { parseToolFilter } from './config.js';
 
 const NOTES_DIR = process.env.TOOLBELT_NOTES_DIR ?? process.cwd();
 const WRITE_DIR = process.env.TOOLBELT_WRITE_DIR ?? '';
+const isEnabled = parseToolFilter(
+  process.env.TOOLBELT_ALLOW ?? '',
+  process.env.TOOLBELT_DENY ?? '',
+);
 
 function text(value: string) {
   return { content: [{ type: 'text' as const, text: value || '(empty)' }] };
@@ -13,109 +18,118 @@ function text(value: string) {
 
 const server = new McpServer({ name: 'toolbelt', version: '0.1.0' });
 
-server.registerTool(
-  'github_repos',
-  { title: 'GitHub repos', description: "List a GitHub user's repositories, newest push first.", inputSchema: { user: z.string() } },
-  async ({ user }) => text(await githubRepos(user)),
-);
+if (isEnabled('github_repos'))
+  server.registerTool(
+    'github_repos',
+    { title: 'GitHub repos', description: "List a GitHub user's repositories, newest push first.", inputSchema: { user: z.string() } },
+    async ({ user }) => text(await githubRepos(user)),
+  );
 
-server.registerTool(
-  'fetch_url',
-  { title: 'Fetch URL', description: 'Fetch the text content of a URL (first 10k chars).', inputSchema: { url: z.string() } },
-  async ({ url }) => text(await fetchUrl(url)),
-);
+if (isEnabled('fetch_url'))
+  server.registerTool(
+    'fetch_url',
+    { title: 'Fetch URL', description: 'Fetch the text content of a URL (first 10k chars).', inputSchema: { url: z.string() } },
+    async ({ url }) => text(await fetchUrl(url)),
+  );
 
-server.registerTool(
-  'list_notes',
-  { title: 'List notes', description: 'List note files in the configured notes directory.', inputSchema: {} },
-  async () => text((await listNotes(NOTES_DIR)).join('\n')),
-);
+if (isEnabled('list_notes'))
+  server.registerTool(
+    'list_notes',
+    { title: 'List notes', description: 'List note files in the configured notes directory.', inputSchema: {} },
+    async () => text((await listNotes(NOTES_DIR)).join('\n')),
+  );
 
-server.registerTool(
-  'read_note',
-  { title: 'Read note', description: 'Read one note by file name from the notes directory.', inputSchema: { name: z.string() } },
-  async ({ name }) => text(await readNote(NOTES_DIR, name)),
-);
+if (isEnabled('read_note'))
+  server.registerTool(
+    'read_note',
+    { title: 'Read note', description: 'Read one note by file name from the notes directory.', inputSchema: { name: z.string() } },
+    async ({ name }) => text(await readNote(NOTES_DIR, name)),
+  );
 
-server.registerTool(
-  'search_notes',
-  { title: 'Search notes', description: 'Full-text search across notes; returns file:line matches.', inputSchema: { query: z.string() } },
-  async ({ query }) =>
-    text((await searchNotes(NOTES_DIR, query)).map((m) => `${m.file}:${m.line}: ${m.text}`).join('\n')),
-);
+if (isEnabled('search_notes'))
+  server.registerTool(
+    'search_notes',
+    { title: 'Search notes', description: 'Full-text search across notes; returns file:line matches.', inputSchema: { query: z.string() } },
+    async ({ query }) =>
+      text((await searchNotes(NOTES_DIR, query)).map((m) => `${m.file}:${m.line}: ${m.text}`).join('\n')),
+  );
 
 // Filesystem writes — only available when TOOLBELT_WRITE_DIR is configured.
 if (WRITE_DIR) {
-  server.registerTool(
-    'write_file',
-    {
-      title: 'Write file (stage)',
-      description:
-        'Stage a file write for human confirmation. Returns a preview with an id. ' +
-        'The file is NOT written yet — call write_file_confirm with the id to apply, or write_file_reject to discard. ' +
-        'Staged writes expire after 5 minutes.',
-      inputSchema: {
-        path: z.string().describe('Path relative to TOOLBELT_WRITE_DIR'),
-        content: z.string().describe('Full file content to write'),
-        reason: z.string().describe('One sentence explaining why this write is needed'),
+  if (isEnabled('write_file'))
+    server.registerTool(
+      'write_file',
+      {
+        title: 'Write file (stage)',
+        description:
+          'Stage a file write for human confirmation. Returns a preview with an id. ' +
+          'The file is NOT written yet — call write_file_confirm with the id to apply, or write_file_reject to discard. ' +
+          'Staged writes expire after 5 minutes.',
+        inputSchema: {
+          path: z.string().describe('Path relative to TOOLBELT_WRITE_DIR'),
+          content: z.string().describe('Full file content to write'),
+          reason: z.string().describe('One sentence explaining why this write is needed'),
+        },
       },
-    },
-    async ({ path, content, reason }) => {
-      const entry = stageWrite(WRITE_DIR, path, content, reason);
-      const lines = content.split('\n').length;
-      return text(
-        `Staged write #${entry.id}\n` +
-        `Path:    ${entry.path}\n` +
-        `Size:    ${content.length} bytes, ${lines} lines\n` +
-        `Reason:  ${reason}\n\n` +
-        `Call write_file_confirm with id="${entry.id}" to apply, or write_file_reject to discard.`,
-      );
-    },
-  );
+      async ({ path, content, reason }) => {
+        const entry = stageWrite(WRITE_DIR, path, content, reason);
+        const lines = content.split('\n').length;
+        return text(
+          `Staged write #${entry.id}\n` +
+          `Path:    ${entry.path}\n` +
+          `Size:    ${content.length} bytes, ${lines} lines\n` +
+          `Reason:  ${reason}\n\n` +
+          `Call write_file_confirm with id="${entry.id}" to apply, or write_file_reject to discard.`,
+        );
+      },
+    );
 
-  server.registerTool(
-    'write_file_confirm',
-    {
-      title: 'Write file (confirm)',
-      description: 'Apply a staged file write by its id. The file is written to disk.',
-      inputSchema: { id: z.string().describe('Staged write id returned by write_file') },
-    },
-    async ({ id }) => {
-      const path = await confirmWrite(id);
-      return text(`Written: ${path}`);
-    },
-  );
+  if (isEnabled('write_file_confirm'))
+    server.registerTool(
+      'write_file_confirm',
+      {
+        title: 'Write file (confirm)',
+        description: 'Apply a staged file write by its id. The file is written to disk.',
+        inputSchema: { id: z.string().describe('Staged write id returned by write_file') },
+      },
+      async ({ id }) => {
+        const path = await confirmWrite(id);
+        return text(`Written: ${path}`);
+      },
+    );
 
-  server.registerTool(
-    'write_file_reject',
-    {
-      title: 'Write file (reject)',
-      description: 'Discard a staged file write without touching the filesystem.',
-      inputSchema: { id: z.string().describe('Staged write id returned by write_file') },
-    },
-    async ({ id }) => {
-      rejectWrite(id);
-      return text(`Discarded staged write #${id}.`);
-    },
-  );
+  if (isEnabled('write_file_reject'))
+    server.registerTool(
+      'write_file_reject',
+      {
+        title: 'Write file (reject)',
+        description: 'Discard a staged file write without touching the filesystem.',
+        inputSchema: { id: z.string().describe('Staged write id returned by write_file') },
+      },
+      async ({ id }) => {
+        rejectWrite(id);
+        return text(`Discarded staged write #${id}.`);
+      },
+    );
 
-  server.registerTool(
-    'list_staged_writes',
-    {
-      title: 'List staged writes',
-      description: 'List all pending file writes awaiting confirmation.',
-      inputSchema: {},
-    },
-    async () => {
-      const entries = listStaged();
-      if (entries.length === 0) return text('No staged writes pending.');
-      return text(
-        entries
-          .map((e) => `#${e.id}  ${e.path}  (${e.content.length}B)  "${e.reason}"`)
-          .join('\n'),
-      );
-    },
-  );
+  if (isEnabled('list_staged_writes'))
+    server.registerTool(
+      'list_staged_writes',
+      {
+        title: 'List staged writes',
+        description: 'List all pending file writes awaiting confirmation.',
+        inputSchema: {},
+      },
+      async () => {
+        const entries = listStaged();
+        if (entries.length === 0) return text('No staged writes pending.');
+        return text(
+          entries
+            .map((e) => `#${e.id}  ${e.path}  (${e.content.length}B)  "${e.reason}"`)
+            .join('\n'),
+        );
+      },
+    );
 }
 
 await server.connect(new StdioServerTransport());
