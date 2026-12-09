@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged, getCurrentTime } from './tools.js';
+import { listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged, getCurrentTime, createNote, appendNote } from './tools.js';
 
 let dir: string;
 
@@ -93,6 +93,35 @@ describe('get_time', () => {
     expect(result).toMatch(/weekday: /);
     expect(result).toMatch(/timezone: /);
     expect(result).toMatch(/iso: \d{4}-\d{2}-\d{2}T/);
+  });
+});
+
+describe('create_note / append_note', () => {
+  it('creates a new note', async () => {
+    const path = await createNote(dir, 'new-note.md', '# Hello');
+    expect(await readFile(path, 'utf8')).toBe('# Hello');
+  });
+
+  it('fails when note already exists', async () => {
+    await expect(createNote(dir, 'a.md', 'duplicate')).rejects.toBeTruthy();
+  });
+
+  it('appends to an existing note', async () => {
+    await appendNote(dir, 'a.md', 'appended line');
+    const content = await readFile(join(dir, 'a.md'), 'utf8');
+    expect(content).toContain('appended line');
+  });
+
+  it('append creates file if missing', async () => {
+    const path = await appendNote(dir, 'fresh.md', 'first line');
+    expect(await readFile(path, 'utf8')).toContain('first line');
+  });
+
+  it('strips path separators instead of escaping (safe redirect)', async () => {
+    // ../../etc/evil.md → evil.md in the notes dir, no traversal
+    const path = await createNote(dir, '../../etc/evil.md', 'x');
+    expect(path).toContain(dir);
+    expect(path).not.toContain('..');
   });
 });
 

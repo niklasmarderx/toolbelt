@@ -1,5 +1,5 @@
-import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
-import { join, extname, resolve, relative } from 'node:path';
+import { readdir, readFile, writeFile, mkdir, appendFile } from 'node:fs/promises';
+import { join, extname, resolve, relative, basename } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
 const NOTE_EXTS = ['.md', '.txt', '.markdown'];
@@ -118,6 +118,31 @@ export function rejectWrite(id: string): void {
 export function listStaged(): StagedWrite[] {
   pruneExpired();
   return [...staged.values()];
+}
+
+// ---------------------------------------------------------------------------
+// Note writing
+// ---------------------------------------------------------------------------
+
+function safeNoteName(name: string): string {
+  const safe = basename(name).replace(/[/\\]/g, '');
+  if (!safe) throw new Error('Invalid note name.');
+  return safe;
+}
+
+export async function createNote(dir: string, name: string, content: string): Promise<string> {
+  const safe = safeNoteName(name);
+  const path = join(dir, safe);
+  await writeFile(path, content, { encoding: 'utf8', flag: 'wx' }); // fail if exists
+  return path;
+}
+
+export async function appendNote(dir: string, name: string, content: string): Promise<string> {
+  const safe = safeNoteName(name);
+  const path = join(dir, safe);
+  const sep = content.startsWith('\n') ? '' : '\n';
+  await appendFile(path, sep + content, 'utf8');
+  return path;
 }
 
 // ---------------------------------------------------------------------------

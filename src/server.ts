@@ -2,7 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { fetchUrl, githubRepos, listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged, getCurrentTime } from './tools.js';
+import { fetchUrl, githubRepos, listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged, getCurrentTime, createNote, appendNote } from './tools.js';
 import { parseToolFilter } from './config.js';
 import { readEvents } from './calendar.js';
 
@@ -65,6 +65,40 @@ if (isEnabled('search_notes'))
     { title: 'Search notes', description: 'Full-text search across notes; returns file:line matches.', inputSchema: { query: z.string() } },
     async ({ query }) =>
       text((await searchNotes(NOTES_DIR, query)).map((m) => `${m.file}:${m.line}: ${m.text}`).join('\n')),
+  );
+
+if (isEnabled('create_note'))
+  server.registerTool(
+    'create_note',
+    {
+      title: 'Create note',
+      description: 'Create a new note file in the notes directory. Fails if a file with that name already exists.',
+      inputSchema: {
+        name: z.string().describe('File name (e.g. "ideas.md") — no path separators'),
+        content: z.string().describe('Full file content'),
+      },
+    },
+    async ({ name, content }) => {
+      const path = await createNote(NOTES_DIR, name, content);
+      return text(`Created: ${path}`);
+    },
+  );
+
+if (isEnabled('append_note'))
+  server.registerTool(
+    'append_note',
+    {
+      title: 'Append to note',
+      description: 'Append text to an existing note file. Creates the file if it does not exist.',
+      inputSchema: {
+        name: z.string().describe('File name in the notes directory'),
+        content: z.string().describe('Text to append'),
+      },
+    },
+    async ({ name, content }) => {
+      const path = await appendNote(NOTES_DIR, name, content);
+      return text(`Appended to: ${path}`);
+    },
   );
 
 // Filesystem writes — only available when TOOLBELT_WRITE_DIR is configured.
