@@ -61,6 +61,36 @@ export async function githubRepos(user: string): Promise<string> {
     .join('\n');
 }
 
+export async function githubIssues(repo: string, state: 'open' | 'closed' | 'all' = 'open'): Promise<string> {
+  const headers: Record<string, string> = {
+    'User-Agent': 'toolbelt',
+    Accept: 'application/vnd.github+json',
+  };
+  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const res = await fetch(
+    `https://api.github.com/repos/${repo}/issues?state=${state}&per_page=20&sort=updated`,
+    { headers },
+  );
+  if (!res.ok) throw new Error(`GitHub HTTP ${res.status}`);
+  const items = (await res.json()) as Array<{
+    number: number;
+    title: string;
+    state: string;
+    pull_request?: unknown;
+    labels: Array<{ name: string }>;
+    updated_at: string;
+    html_url: string;
+  }>;
+  const issues = items.filter((i) => !i.pull_request); // exclude PRs
+  if (issues.length === 0) return `No ${state} issues in ${repo}.`;
+  return issues
+    .map((i) => {
+      const labels = i.labels.map((l) => l.name).join(', ');
+      return `#${i.number} [${i.state}] ${i.title}${labels ? ` (${labels})` : ''} — ${i.updated_at.slice(0, 10)}\n  ${i.html_url}`;
+    })
+    .join('\n');
+}
+
 // ---------------------------------------------------------------------------
 // Filesystem writes with human-in-the-loop confirmation
 // ---------------------------------------------------------------------------

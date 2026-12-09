@@ -2,7 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { fetchUrl, githubRepos, listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged, getCurrentTime, createNote, appendNote } from './tools.js';
+import { fetchUrl, githubRepos, githubIssues, listNotes, readNote, searchNotes, stageWrite, confirmWrite, rejectWrite, listStaged, getCurrentTime, createNote, appendNote } from './tools.js';
 import { parseToolFilter } from './config.js';
 import { readEvents } from './calendar.js';
 
@@ -25,6 +25,20 @@ if (isEnabled('github_repos'))
     'github_repos',
     { title: 'GitHub repos', description: "List a GitHub user's repositories, newest push first.", inputSchema: { user: z.string() } },
     async ({ user }) => text(await githubRepos(user)),
+  );
+
+if (isEnabled('github_issues'))
+  server.registerTool(
+    'github_issues',
+    {
+      title: 'GitHub issues',
+      description: 'List issues for a GitHub repository (excludes pull requests).',
+      inputSchema: {
+        repo: z.string().describe('owner/repo, e.g. "niklasmarderx/toolbelt"'),
+        state: z.enum(['open', 'closed', 'all']).optional().describe('Issue state filter (default: open)'),
+      },
+    },
+    async ({ repo, state }) => text(await githubIssues(repo, state ?? 'open')),
   );
 
 if (isEnabled('get_time'))
