@@ -12,6 +12,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/server.ts",
+    "dev:http": "tsx src/server-http.ts",
     "test": "vitest run",
     "lint": "tsc -p tsconfig.json --noEmit"
   },
