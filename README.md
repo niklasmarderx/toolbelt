@@ -96,7 +96,9 @@ write_file_confirm("f8c2")
 ## Install
 
 ```sh
-npm install -g toolbelt-mcp     # or: git clone … && npm install && npm run build
+git clone https://github.com/niklasmarderx/toolbelt.git
+cd toolbelt && npm install && npm run build
+npm link                        # makes `toolbelt-mcp` available globally
 ```
 
 ## Register with your agent
